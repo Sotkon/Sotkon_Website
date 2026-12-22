@@ -1,4 +1,9 @@
-import type { MigrateDownArgs, MigrateUpArgs } from '@payloadcms/db-postgres'
-// A primeira migração é gerada por `npm run migrate:create initial` depois do primeiro arranque local.
-// O ambiente de desenvolvimento usa o schema push do adaptador Postgres.
-export const migrations: { up: (args: MigrateUpArgs) => Promise<void>; down: (args: MigrateDownArgs) => Promise<void> }[] = []
+import * as migration_20261222_153015_initial from './20261222_153015_initial';
+
+export const migrations = [
+  {
+    up: migration_20261222_153015_initial.up,
+    down: migration_20261222_153015_initial.down,
+    name: '20261222_153015_initial'
+  },
+];
