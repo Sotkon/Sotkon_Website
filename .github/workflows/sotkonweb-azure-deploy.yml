@@ -1,0 +1,97 @@
+name: Deploy Sotkon.com to Azure
+
+on:
+  push:
+    tags:
+      - 'sotkonweb-deploy-*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sotkonweb-deploy
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci_sotkonweb
+          POSTGRES_PASSWORD: local_ci_only
+          POSTGRES_DB: ci_sotkonweb
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci_sotkonweb -d ci_sotkonweb"
+          --health-interval 5s
+          --health-timeout 4s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - name: Require the current next-sotkon-web commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          tagged="$(git rev-parse HEAD)"
+          approved="$(git ls-remote --exit-code origin refs/heads/next-sotkon-web | cut -f1)"
+          test "$tagged" = "$approved"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22.18.0'
+      - name: Test and build standalone app
+        working-directory: app-next
+        env:
+          DATABASE_URI: postgresql://ci_sotkonweb:local_ci_only@127.0.0.1:5432/ci_sotkonweb
+          NEXT_PUBLIC_SERVER_URL: https://euw-app-sotkonweb.azurewebsites.net
+          NEXT_TELEMETRY_DISABLED: '1'
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          export NODE_ENV=production
+          export PAYLOAD_SECRET="$(node -p "require('crypto').randomBytes(32).toString('hex')")"
+          npm run migrate
+          npm test
+          npm run build
+          test -f .next/standalone/server.js
+          mkdir -p .next/standalone/.next
+          cp -a public .next/standalone/
+          cp -a .next/static .next/standalone/.next/
+          test -z "$(find .next/standalone -type f \( -name '.env' -o -name '.env.*' \) -print -quit)"
+          (cd .next/standalone && zip -qr "$RUNNER_TEMP/sotkonweb.zip" .)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sotkonweb
+          path: ${{ runner.temp }}/sotkonweb.zip
+          if-no-files-found: error
+          retention-days: 1
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: sotkonweb-deploy
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: sotkonweb
+      - name: Recheck branch head after approval
+        shell: bash
+        env:
+          EXPECTED_COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          approved="$(git ls-remote --exit-code https://github.com/Sotkon/Sotkon_Website.git refs/heads/next-sotkon-web | cut -f1)"
+          test "$EXPECTED_COMMIT" = "$approved"
+      - name: Deploy reviewed ZIP to Azure
+        uses: Azure/webapps-deploy@02a81bead70021f5284939794bcec79c271ab383 # v3
+        with:
+          app-name: euw-app-sotkonweb
+          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
+          package: sotkonweb.zip
