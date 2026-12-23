@@ -11,10 +11,10 @@ import { Media } from './collections/Media'
 const azureEnabled = Boolean(process.env.AZURE_STORAGE_CONNECTION_STRING && process.env.AZURE_STORAGE_CONTAINER_NAME)
 
 export default buildConfig({
-  admin: { user: Users.slug, importMap: { baseDir: path.resolve(process.cwd(), 'src') }, livePreview: { url: ({ data }) => `${process.env.NEXT_PUBLIC_SERVER_URL || 'http://localhost:3000'}/news/${data?.slug}?preview=true` } },
+  admin: { user: Users.slug, importMap: { baseDir: path.resolve(process.cwd(), 'src') } },
   collections: [Users, News, Media],
   localization: { locales: ['pt', 'en', 'fr', 'es', 'ro'], defaultLocale: 'pt', fallback: false },
-  editor: lexicalEditor(),
+  editor: lexicalEditor({ features: ({ defaultFeatures }) => defaultFeatures.filter(({ key }) => key !== 'upload') }),
   sharp,
   secret: process.env.PAYLOAD_SECRET || 'development-only-change-me',
   db: postgresAdapter({ pool: { connectionString: process.env.DATABASE_URI || '' }, push: process.env.NODE_ENV !== 'production' }),

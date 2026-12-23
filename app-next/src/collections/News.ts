@@ -1,7 +1,12 @@
 import type { CollectionConfig } from 'payload'
+import { articlePreviewPath } from '../lib/article-preview-path'
 const editorOrAdmin = ({ req }: any) => Boolean(req.user)
 export const News: CollectionConfig = {
-  slug: 'news', admin: { useAsTitle: 'title', defaultColumns: ['title', 'category', 'publishedAt', '_status'] },
+  slug: 'news', admin: {
+    useAsTitle: 'title',
+    defaultColumns: ['title', 'category', 'publishedAt', '_status'],
+    preview: (doc, { locale }) => articlePreviewPath(doc.slug, locale),
+  },
   versions: { drafts: { autosave: true, schedulePublish: true }, maxPerDoc: 30 },
   hooks: { beforeChange: [({ data, originalDoc }) => {
     if (originalDoc?._status === 'published' && data.slug && data.slug !== originalDoc.slug) data.slug = originalDoc.slug

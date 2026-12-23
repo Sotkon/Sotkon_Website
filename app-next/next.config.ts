@@ -7,7 +7,7 @@ const nextConfig: NextConfig = {
   output: 'standalone',
   outputFileTracingRoot: appRoot,
   turbopack: { root: appRoot },
-  images: { remotePatterns: [] },
+  images: { localPatterns: [], remotePatterns: [] },
   serverExternalPackages: ['payload', '@payloadcms/db-postgres', '@payloadcms/storage-azure', 'drizzle-kit', 'esbuild'],
 }
 
